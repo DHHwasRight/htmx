@@ -216,6 +216,23 @@ swapped region:
 `dp-swap-oob` elements are lifted out of the response and applied by `id`
 before the main swap.
 
+### The response's `<head>`
+
+A swap keeps the live `<head>`. When the response is a whole document, as a
+server-rendered page in header mode answers, the files its `<head>` names
+and the live page lacks are added: each `<link rel="stylesheet" href>`
+before the swap, so the new content is never unstyled, and each
+`<script src>` after it, so the script finds its markup. Its `<title>`
+replaces the live one.
+
+- A file is added once. `/a.js` and `https://host/a.js` are one file.
+- Inline `<script>` and `<style>` are never copied. A Content-Security-Policy
+  allows inline code by a hash or a nonce of the first page; code that only
+  a later response carries would need its own.
+- Nothing is removed. A script cannot be unloaded, and a sheet that another
+  script added stays.
+- A fragment has no `<head>`, and leaves the live one alone.
+
 ### Prefetching
 
 ```html

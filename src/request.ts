@@ -1,5 +1,6 @@
 import { config, fragmentUrl, negotiatesDepth, requestHeaders } from "./config.ts";
 import { dispatch } from "./events.ts";
+import { mergeScripts, mergeStyles, responseHead } from "./head.ts";
 import { take } from "./prefetch.ts";
 import {
   applyOutOfBand,
@@ -62,6 +63,10 @@ export async function perform(spec: RequestSpec): Promise<void> {
 function apply(spec: RequestSpec, html: string, depth = 1): void {
   const doc = spec.target.ownerDocument;
 
+  // A whole document brings its `<head>`: its stylesheets go in before the
+  // swap, its scripts after it. A fragment has none.
+  const head = responseHead(doc, html);
+
   const parsed = parseFragment(doc, html);
   applyOutOfBand(doc, parsed);
   let content = selectFrom(doc, parsed, spec.select);
@@ -88,7 +93,9 @@ function apply(spec: RequestSpec, html: string, depth = 1): void {
   // leaves it detached, and an event on a detached node reaches no listener.
   const root = swapRoot({ ...spec, target });
 
+  if (head) mergeStyles(doc, head);
   swapInto(target, content, spec.swap);
+  if (head) mergeScripts(doc, head);
   dispatch(root, "dp:afterSwap", { spec });
 
   settle(target, spec.swap);
