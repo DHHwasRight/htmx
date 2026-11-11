@@ -216,6 +216,102 @@ swapped region:
 `dp-swap-oob` elements are lifted out of the response and applied by `id`
 before the main swap.
 
+### The response's `<head>`
+
+A swap keeps the live `<head>`. When a **navigation** gets a whole
+document back, as a server-rendered page in header mode answers, the files
+its `<head>` names and the live page lacks are added, and its `<title>`
+replaces the live one. A navigation is a boosted link, a back or forward
+step, or a request with `dp-push-url`. Any other request — a `dp-get`
+widget, a `dp-select`, a `beforeend` append, a poll — leaves the head
+alone: it did not go to that page.
+
+A response is a whole document when it starts with a doctype, `<html>` or
+`<head>` (after comments). Its `<head>` never reaches the body: the swap
+takes the content of its `<body>`.
+
+**Order of a navigation.**
+
+1. `dp:beforeSwap`. Cancelling it stops here; nothing is added.
+2. Each new `<link rel="stylesheet" href>` is added, before the next sheet
+   of the response that the live page already links, which is where a full
+   load puts it. The swap waits until each new sheet has loaded or failed,
+   for `styleTimeout` at most (3 s by default). A slow sheet delays the
+   swap; it does not stop it.
+3. The swap, `dp:afterSwap`, `dp:afterSettle`.
+4. Each new `<script src>` is added, in the response's order, so it finds
+   its markup. `async = false` keeps that order, as `defer` does on a full
+   load; a script the response marks `async` stays async. The request ends
+   here (`dp:afterRequest`); it does not wait for the scripts.
+5. `dp:headLoaded` on `document`, once each new script has loaded or
+   failed. It fires after every navigation that merged a head, also when
+   no script was new. A full load does not fire it.
+
+**A script that a swap adds.** `DOMContentLoaded` and `load` do not fire
+again. The script's top level runs once, when it is first added: after the
+parse on a full load, after the swap on a navigation. To act on each screen
+a navigation shows, start at top level *and* on `dp:headLoaded`, and make
+the setup safe to run twice on the same markup:
+
+```js
+function setup() {
+  for (const el of document.querySelectorAll("[data-chart]:not([data-bound])")) {
+    el.dataset.bound = "";
+    // ...
+  }
+}
+setup();
+document.addEventListener("dp:headLoaded", setup);
+```
+
+A script or sheet that fails is removed and reported with `dp:headError`
+(`detail.url`), so the next navigation that names it tries again.
+
+**What is copied.**
+
+- Only files: `<link rel="stylesheet" href>` and `<script src>`. Inline
+  `<script>` and `<style>` are never copied.
+- Each file once. URLs compare absolute: a response's relative URL resolves
+  against the response's URL and its `<base href>`, a live one against the
+  live document. The copy carries the absolute URL.
+- Only attributes that carry no code: `rel`, `media`, `type`, `title`,
+  `nomodule`, `crossorigin`, `integrity`, `referrerpolicy`,
+  `fetchpriority`, `blocking`, `data-dp-track`. Never `on*` handlers and
+  never the response's `nonce`.
+- Only from the live page's origin. `headOrigins` names more:
+  `dpswap.configure({ headOrigins: ["https://cdn.example.com"] })`.
+- Nothing is removed. A script cannot be unloaded, and a sheet that another
+  script added stays. So an old version of a file runs next to a new one,
+  unless the file is tracked (below).
+
+**Content-Security-Policy.** A policy allows inline code by a hash or a
+nonce of the first page; code that only a later response carries would need
+its own, so none is copied. A copy gets the live page's nonce — the one
+dp-swap's own `<script>` ran with, else the nonce of a script, link or style
+of the live page — because the live policy is the one the browser enforces.
+Under `'strict-dynamic'`, a script that a trusted script inserts runs
+whatever its host, and host allowlists in `script-src` no longer apply.
+dp-swap is such a script, so with `'strict-dynamic'` the same-origin rule
+and `headOrigins` above are what limits the scripts a response can add.
+
+**Tracked files.** Mark the files that make up a version of the
+application:
+
+```html
+<script src="/app-3f2a.js" data-dp-track="reload"></script>
+```
+
+When the set of tracked URLs in the response differs from the live one, the
+navigation loads the page in full instead of swapping, so the new version
+never runs next to the old one.
+
+**Another library's swaps.** `dpswap.swapping` holds the parts:
+`wholeDocument`, `parseFragment`, `responseBase`, `tracksChanged`,
+`mergeStyles` (returns a promise to wait for before the swap) and
+`mergeScripts` (call after the swap; its promise resolves when the scripts
+have run). A library that runs requests of its own, as dp-mutate does,
+calls them for a response it treats as a navigation.
+
 ### Prefetching
 
 ```html
@@ -236,12 +332,14 @@ prefetch is forgotten so the real request reports the failure itself.
 ### Events
 
 `dp:beforeRequest`, `dp:beforeSwap`, `dp:afterSwap`, `dp:afterSettle`,
-`dp:afterRequest`, `dp:responseError`, `dp:sendError`, `dp:island`,
-`dp:islandError`.
+`dp:afterRequest`, `dp:headLoaded`, `dp:headError`, `dp:responseError`,
+`dp:sendError`, `dp:island`, `dp:islandError`.
 
 Request events fire on the element that triggered the request; swap events fire
 on the element that received the content, so a listener can bind what just
 arrived. Cancelling `dp:beforeRequest` or `dp:beforeSwap` stops there.
+`dp:headLoaded` and `dp:headError` fire on `document`; see "The response's
+`<head>`".
 
 ## Islands
 
@@ -310,6 +408,8 @@ dpswap.configure({
   requestClass: "dp-request",
   settlingClass: "dp-settling",
   timeout: 10000,
+  headOrigins: [],                     // more origins a merged file may come from
+  styleTimeout: 3000,                  // longest wait for a navigation's new sheets
   prefetchLimit: 32,
   fetch: globalThis.fetch,             // swappable, which is how the tests run
 });

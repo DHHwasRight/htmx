@@ -1,5 +1,6 @@
 import { config, fragmentUrl, negotiatesDepth, requestHeaders } from "./config.ts";
 import { dispatch } from "./events.ts";
+import { mergeScripts, mergeStyles, responseBase, tracksChanged, wholeDocument } from "./head.ts";
 import { take } from "./prefetch.ts";
 import {
   applyOutOfBand,
@@ -37,7 +38,7 @@ export async function perform(spec: RequestSpec): Promise<void> {
     // swap with nothing to wait for.
     const prefetched = await take(url)?.catch(() => null);
     if (prefetched !== null && prefetched !== undefined) {
-      apply(spec, prefetched, depth);
+      await apply(spec, prefetched, absolute(spec, url), depth);
       return;
     }
 
@@ -49,7 +50,7 @@ export async function perform(spec: RequestSpec): Promise<void> {
       return;
     }
 
-    apply(spec, await response.text(), depth);
+    await apply(spec, await response.text(), response.url || absolute(spec, url), depth);
   } catch (error) {
     dispatch(spec.source, "dp:sendError", { spec, error });
     if (spec.boosted) navigate(spec.source, spec.url);
@@ -59,10 +60,30 @@ export async function perform(spec: RequestSpec): Promise<void> {
   }
 }
 
-function apply(spec: RequestSpec, html: string, depth = 1): void {
+/**
+ * Swaps `html`, the response from `responseUrl`, into the page.
+ *
+ * A navigation whose response is a whole document also merges its
+ * `<head>`: its stylesheets go in before the swap, which waits for them,
+ * and its scripts after it. `dp:headLoaded` fires once those scripts have
+ * run. A request that is not a navigation, and a fragment, leave the head
+ * alone.
+ */
+async function apply(spec: RequestSpec, html: string, responseUrl: string, depth = 1): Promise<void> {
   const doc = spec.target.ownerDocument;
 
-  const parsed = parseFragment(doc, html);
+  const whole = wholeDocument(doc, html);
+  const head = whole && isNavigation(spec) ? whole.head : null;
+  const base = head ? responseBase(head, responseUrl) : responseUrl;
+
+  // A new version of a tracked file means a new version of the
+  // application: load the page in full rather than run both.
+  if (head && tracksChanged(doc, head, base)) {
+    navigate(spec.source, spec.url);
+    return;
+  }
+
+  const parsed = parseFragment(doc, html, whole);
   applyOutOfBand(doc, parsed);
   let content = selectFrom(doc, parsed, spec.select);
 
@@ -88,11 +109,30 @@ function apply(spec: RequestSpec, html: string, depth = 1): void {
   // leaves it detached, and an event on a detached node reaches no listener.
   const root = swapRoot({ ...spec, target });
 
+  if (head) await mergeStyles(doc, head, base);
   swapInto(target, content, spec.swap);
   dispatch(root, "dp:afterSwap", { spec });
 
   settle(target, spec.swap);
   dispatch(root, "dp:afterSettle", { spec });
+
+  // Not awaited: the request is over, and a slow script must not hold the
+  // indicator. The event says when the new page's code has run.
+  if (head) {
+    void mergeScripts(doc, head, base).then(() =>
+      dispatch(doc.documentElement, "dp:headLoaded", { spec }),
+    );
+  }
+}
+
+/** A request that goes to a page: a boosted link, a history step, a push. */
+function isNavigation(spec: RequestSpec): boolean {
+  return spec.boosted || spec.pushUrl !== null;
+}
+
+/** `url`, as fetched, made absolute: the URL a response came from. */
+function absolute(spec: RequestSpec, url: string): string {
+  return new URL(url, documentBase(spec.source) ?? "http://localhost/").href;
 }
 
 /**
