@@ -3,6 +3,7 @@ import { bindHistory, process } from "./process.ts";
 import { perform } from "./request.ts";
 import * as prefetching from "./prefetch.ts";
 import * as swap from "./swap.ts";
+import * as head from "./head.ts";
 
 export type {
   Config,
@@ -45,5 +46,9 @@ export function start(doc: Document = document, extensions: readonly Extension[]
   });
 }
 
-export const swapping = swap;
+/**
+ * The swap's parts, for a library that runs requests of its own (dp-mutate
+ * does): parse, out-of-band, select, swap, settle, and the head merge.
+ */
+export const swapping = { ...swap, ...head };
 export const prefetch = prefetching;

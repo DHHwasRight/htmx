@@ -124,6 +124,18 @@ export interface Config {
   defaultBoostTarget: string;
   /** How long to wait for a response before giving up, in milliseconds. */
   timeout: number;
+  /**
+   * Origins besides the page's own that a navigation may load a merged
+   * `<script src>` or `<link rel="stylesheet">` from, as
+   * `"https://cdn.example.com"`. Empty by default: a response can only add
+   * files of the page's origin.
+   */
+  headOrigins: string[];
+  /**
+   * How long a navigation waits for the stylesheets it adds before it swaps
+   * anyway, in milliseconds.
+   */
+  styleTimeout: number;
   /** How many prefetched fragments to keep before discarding the oldest. */
   prefetchLimit: number;
   /** Fetch implementation, swappable for tests. */

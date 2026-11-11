@@ -5,6 +5,8 @@ export type DpEventName =
   | "dp:afterSwap"
   | "dp:afterSettle"
   | "dp:afterRequest"
+  | "dp:headLoaded"
+  | "dp:headError"
   | "dp:responseError"
   | "dp:sendError"
   | "dp:island"

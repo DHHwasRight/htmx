@@ -1,12 +1,24 @@
 import { config, withoutBase } from "./config.ts";
 import { attr } from "./attrs.ts";
+import { wholeDocument } from "./head.ts";
 import type { SwapSpec, SwapStyle } from "./types.ts";
 import { SWAP_STYLES } from "./types.ts";
 
-/** Parses a response body into detached nodes belonging to `doc`. */
-export function parseFragment(doc: Document, html: string): DocumentFragment {
+/**
+ * Parses a response body into detached nodes belonging to `doc`.
+ *
+ * A whole document gives its `<body>`'s content. Parsed as a fragment, its
+ * `<title>`, `<link>` and `<script>` would land in the body, and an inert
+ * copy of a script there would pass for the script being loaded. Pass the
+ * document when the caller already parsed it.
+ */
+export function parseFragment(
+  doc: Document,
+  html: string,
+  whole: Document | null = wholeDocument(doc, html),
+): DocumentFragment {
   const template = doc.createElement("template");
-  template.innerHTML = html;
+  template.innerHTML = whole ? whole.body.innerHTML : html;
   return template.content;
 }
 
