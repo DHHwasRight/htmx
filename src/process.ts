@@ -156,7 +156,7 @@ export function formQuery(form: Element, submitter: Element | null = null): stri
       continue;
     }
     if (type === "checkbox" || type === "radio") {
-      if (field.checked) params.append(name, field.getAttribute("value") ?? "on");
+      if (field.checked ?? field.hasAttribute("checked")) params.append(name, field.getAttribute("value") ?? "on");
       continue;
     }
     params.append(name, field.value ?? "");
