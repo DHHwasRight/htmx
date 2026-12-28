@@ -1,4 +1,14 @@
+import { config } from "./config.ts";
 import type { HistoryEntry } from "./types.ts";
+
+/**
+ * The region a boosted navigation replaces by default: what the boosted
+ * container names, or the configured fallback.
+ */
+export function defaultBoostTarget(doc: Document): string {
+  const declared = doc.querySelector("[dp-boost][dp-target]")?.getAttribute("dp-target");
+  return declared || config.defaultBoostTarget;
+}
 
 const KEY = "dpswap";
 

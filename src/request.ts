@@ -1,5 +1,7 @@
 import { config, fragmentUrl, negotiatesDepth, requestHeaders } from "./config.ts";
 import { dispatch } from "./events.ts";
+import * as history from "./history.ts";
+import { defaultBoostTarget } from "./history.ts";
 import { mergeScripts, mergeStyles, responseBase, tracksChanged, wholeDocument } from "./head.ts";
 import { take } from "./prefetch.ts";
 import {
@@ -116,6 +118,10 @@ async function apply(spec: RequestSpec, html: string, responseUrl: string, depth
   settle(target, spec.swap);
   dispatch(root, "dp:afterSettle", { spec });
 
+  // A boosted link pushed before it fetched. A declared request pushes once
+  // its content is on the page, so a failed or cancelled one leaves the URL.
+  if (!spec.boosted && spec.pushUrl !== null) pushDeclared(spec);
+
   // Not awaited: the request is over, and a slow script must not hold the
   // indicator. The event says when the new page's code has run.
   if (head) {
@@ -123,6 +129,20 @@ async function apply(spec: RequestSpec, html: string, responseUrl: string, depth
       dispatch(doc.documentElement, "dp:headLoaded", { spec }),
     );
   }
+}
+
+/**
+ * Pushes a declared request's URL, with what back needs to repeat it: the
+ * target by its id and the `dp-select`. A target without an id cannot be
+ * found again, so back then replays the URL as a boosted navigation does,
+ * into the default boost target.
+ */
+function pushDeclared(spec: RequestSpec): void {
+  const doc = spec.target.ownerDocument;
+  const entry = spec.target.id
+    ? { target: `#${spec.target.id}`, select: spec.select }
+    : { target: defaultBoostTarget(doc), select: null };
+  history.push(doc, spec.pushUrl!, entry);
 }
 
 /** A request that goes to a page: a boosted link, a history step, a push. */

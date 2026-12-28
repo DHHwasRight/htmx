@@ -82,13 +82,13 @@ For a request that is not a navigation:
 | Attribute | Purpose |
 |---|---|
 | `dp-boost` | Turn descendant links into partial navigations. `dp-boost="false"` opts a link out. |
-| `dp-get` | Request this URL's fragment. |
+| `dp-get` | Request this URL's fragment. On a `<form>`, the fields become the query, as a plain GET form builds it; empty, it takes the form's `action`. |
 | `dp-target` | Where the response goes. CSS selector, `this`, `closest <sel>`, `find <sel>`, `next`, `previous`. |
 | `dp-swap` | How it goes there, plus `scroll:top`, `scroll:bottom`, `swap:<time>`. |
 | `dp-select` | Take only the matching subtree out of the response. |
 | `dp-swap-oob` | On a response element: swap it somewhere else. `<style>` or `<style>:<selector>`. |
 | `dp-trigger` | Which event fires the request, plus `once`, `changed`, `delay:<time>`, `throttle:<time>`, `from:<sel>`. Also `load` and `revealed`. |
-| `dp-push-url` | Push a URL into history. |
+| `dp-push-url` | Push a URL into history: `true` for the requested URL (a form's, with its fields), or a URL. A declared request pushes after its swap. |
 | `dp-indicator` | Element to mark with `dp-request` while in flight. |
 | `dp-prefetch` | Fetch a link's fragment on pointer intent, before the click. `dp-prefetch="false"` opts a link back out. |
 | `dp-fragment` | Make a `dp-get` fetch the prerendered fragment of its URL rather than the URL itself. |
@@ -106,6 +106,27 @@ page wants another page's content without hard-coding the suffix.
 `dp-target`, `dp-swap`, `dp-select`, `dp-push-url`, `dp-indicator`,
 `dp-prefetch` and `dp-fragment` are inherited from the nearest ancestor that declares them, so one
 declaration on a container covers every link inside it.
+
+### A form that fetches
+
+```html
+<form action="/posts" dp-get dp-trigger="input changed delay:250ms"
+      dp-target="#list" dp-select="#list > *" dp-push-url="true">
+  <input name="q"> <button>Filter</button>
+</form>
+```
+
+`dp-get` on a `<form>` sends what a plain GET form sends: each named,
+enabled field, a box or a radio only when checked, each selected option,
+no file, and the button that submitted it. The fields replace the query of
+the URL; the hash stays. So the request, and the URL `dp-push-url="true"`
+pushes, are the URL the form loads with no script. With `changed`, a form
+fires when what it would send changed.
+
+A declared request with `dp-push-url` pushes once its content is on the
+page, never for a failed or cancelled one. Back replays it into the same
+target, by its id; a target without an id is replayed as a boosted
+navigation.
 
 ### Addressing a fragment by header instead of by URL
 

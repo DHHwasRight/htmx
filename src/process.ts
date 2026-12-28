@@ -1,6 +1,7 @@
 import { attr, hasAttr, inherited, parseSwap, parseTrigger, resolveTarget } from "./attrs.ts";
 import { config } from "./config.ts";
 import * as history from "./history.ts";
+import { defaultBoostTarget } from "./history.ts";
 import { prefetch } from "./prefetch.ts";
 import { perform } from "./request.ts";
 import { sharedLayerDepth } from "./swap.ts";
@@ -40,7 +41,7 @@ function bindRequest(el: Element): void {
     if (isNavigational(el)) event.preventDefault();
     if (trigger.changed && !valueChanged(el)) return;
 
-    const spec = specFor(el);
+    const spec = specFor(el, event);
     if (!spec) return;
 
     if (trigger.delay > 0) setTimeout(() => void perform(spec), trigger.delay);
@@ -64,8 +65,8 @@ function bindRequest(el: Element): void {
   source.addEventListener(trigger.event, listener, { once: trigger.once });
 }
 
-function specFor(el: Element): RequestSpec | null {
-  const url = attr(el, "get");
+function specFor(el: Element, event?: Event): RequestSpec | null {
+  const url = requestUrl(el, event);
   if (!url) return null;
 
   const target = resolveTarget(el, inherited(el, "target"));
@@ -87,6 +88,80 @@ function specFor(el: Element): RequestSpec | null {
     // another page's content without hard-coding the suffix.
     fragment: inherited(el, "fragment") !== null,
   };
+}
+
+/**
+ * The URL a declared request fetches. On a `<form>` it is the URL the form
+ * would load with no script: the fields replace the query of `dp-get` (or of
+ * the form's `action`, or of the current page when both are empty), the hash
+ * stays, and the button that submitted it adds its own name and value.
+ */
+function requestUrl(el: Element, event?: Event): string | null {
+  const declared = attr(el, "get");
+  if (!isForm(el)) return declared || null;
+
+  const here = el.ownerDocument.defaultView?.location?.href ?? "http://localhost/";
+  const parsed = new URL(declared || el.getAttribute("action") || here, here);
+  parsed.search = formQuery(el, submitterOf(event));
+  // Same origin: a path, as the attribute usually is.
+  return parsed.origin === new URL(here).origin
+    ? parsed.pathname + parsed.search + parsed.hash
+    : parsed.href;
+}
+
+function isForm(el: Element): boolean {
+  return el.tagName.toLowerCase() === "form";
+}
+
+function submitterOf(event?: Event): Element | null {
+  const submitter = (event as SubmitEvent | undefined)?.submitter;
+  return submitter && typeof submitter === "object" ? submitter : null;
+}
+
+const UNSENT_TYPES = new Set(["file", "submit", "button", "reset", "image"]);
+
+/**
+ * The form's fields as a query string, in document order, as a browser
+ * builds them for a GET: named, enabled fields only; a box or a radio only
+ * when checked; each selected option of a select; no file. A submit button
+ * counts only when it is the one that submitted the form.
+ *
+ * Collected by hand rather than through `FormData`, which needs a form the
+ * platform built and is absent from some DOMs.
+ */
+export function formQuery(form: Element, submitter: Element | null = null): string {
+  const params = new URLSearchParams();
+  // `elements` also holds the fields outside the form that name it with
+  // `form=`. A DOM without it gets the descendants.
+  const owned = (form as HTMLFormElement).elements;
+  const fields = owned
+    ? Array.from(owned)
+    : Array.from(form.querySelectorAll("input, select, textarea, button"));
+
+  for (const field of fields as HTMLInputElement[]) {
+    const name = field.getAttribute("name");
+    if (!name || field.hasAttribute("disabled") || field.closest("fieldset[disabled]")) continue;
+
+    const tag = field.tagName.toLowerCase();
+    const type = (field.getAttribute("type") ?? (tag === "button" ? "submit" : "text")).toLowerCase();
+
+    if (tag === "button" || (tag === "input" && UNSENT_TYPES.has(type))) {
+      if (field === submitter) params.append(name, field.getAttribute("value") ?? "");
+      continue;
+    }
+    if (tag === "select") {
+      for (const option of Array.from(field.querySelectorAll("option")) as HTMLOptionElement[]) {
+        if (option.selected ?? option.hasAttribute("selected")) params.append(name, option.value);
+      }
+      continue;
+    }
+    if (type === "checkbox" || type === "radio") {
+      if (field.checked) params.append(name, field.getAttribute("value") ?? "on");
+      continue;
+    }
+    params.append(name, field.value ?? "");
+  }
+  return params.toString();
 }
 
 // --- Boosted navigation ------------------------------------------------
@@ -202,15 +277,6 @@ function closestLink(event: Event): HTMLAnchorElement | null {
   return link as HTMLAnchorElement;
 }
 
-/**
- * The region a boosted navigation replaces by default: what the boosted
- * container names, or the configured fallback.
- */
-function defaultBoostTarget(doc: Document): string {
-  const declared = doc.querySelector("[dp-boost][dp-target]")?.getAttribute("dp-target");
-  return declared || config.defaultBoostTarget;
-}
-
 /** Restores a swap when the user navigates back or forward. */
 export function bindHistory(doc: Document): void {
   const view = doc.defaultView;
@@ -258,7 +324,8 @@ function isNavigational(el: Element): boolean {
 const LAST_VALUE = new WeakMap<Element, string>();
 
 function valueChanged(el: Element): boolean {
-  const value = (el as HTMLInputElement).value ?? "";
+  // A form has no value of its own: what it would send stands for one.
+  const value = isForm(el) ? formQuery(el) : ((el as HTMLInputElement).value ?? "");
   if (LAST_VALUE.get(el) === value) return false;
 
   LAST_VALUE.set(el, value);
