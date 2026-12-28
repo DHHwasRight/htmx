@@ -130,3 +130,70 @@ test("the cache is bounded", async () => {
   assert.ok(prefetch.size() <= 3, `cache held ${prefetch.size()} entries`);
   configure({ prefetchLimit: 32 });
 });
+
+test("a prefetched fragment older than prefetchTtl is fetched again", async () => {
+  prefetch.clear();
+  configure({ prefetchTtl: 20 });
+  try {
+    const { doc, requested } = harness(
+      `<nav dp-boost dp-prefetch dp-target="#c"><a id="link" href="/guides">Guides</a></nav><main id="c"></main>`,
+      { "/guides/_fragment.html": "<h1>Guides</h1>" },
+    );
+    process(doc);
+
+    hover(doc.querySelector("#link")!);
+    await flush();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    click(doc.querySelector("#link")!);
+    await flush();
+
+    assert.deepEqual(requested, ["/guides/_fragment.html", "/guides/_fragment.html"]);
+    assert.equal(doc.querySelector("#c")!.innerHTML, "<h1>Guides</h1>");
+  } finally {
+    configure({ prefetchTtl: 30_000 });
+  }
+});
+
+test("a hover after the age limit replaces the old entry", async () => {
+  prefetch.clear();
+  configure({ prefetchTtl: 20 });
+  try {
+    const { doc, requested } = harness(
+      `<nav dp-boost dp-prefetch dp-target="#c"><a id="link" href="/guides">Guides</a></nav><main id="c"></main>`,
+      { "/guides/_fragment.html": "<h1>Guides</h1>" },
+    );
+    process(doc);
+
+    hover(doc.querySelector("#link")!);
+    await flush();
+    hover(doc.querySelector("#link")!);
+    await flush();
+    assert.equal(requested.length, 1, "a young entry is reused");
+
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    hover(doc.querySelector("#link")!);
+    await flush();
+    assert.equal(requested.length, 2, "an old one is fetched again");
+    assert.equal(prefetch.size(), 1);
+  } finally {
+    configure({ prefetchTtl: 30_000 });
+  }
+});
+
+test("clear forgets every prefetched fragment", async () => {
+  prefetch.clear();
+  const { doc, requested } = harness(
+    `<nav dp-boost dp-prefetch dp-target="#c"><a id="link" href="/guides">Guides</a></nav><main id="c"></main>`,
+    { "/guides/_fragment.html": "<h1>Guides</h1>" },
+  );
+  process(doc);
+
+  hover(doc.querySelector("#link")!);
+  await flush();
+  prefetch.clear();
+  click(doc.querySelector("#link")!);
+  await flush();
+
+  assert.equal(prefetch.size(), 0);
+  assert.deepEqual(requested, ["/guides/_fragment.html", "/guides/_fragment.html"]);
+});

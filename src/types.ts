@@ -138,6 +138,11 @@ export interface Config {
   styleTimeout: number;
   /** How many prefetched fragments to keep before discarding the oldest. */
   prefetchLimit: number;
+  /**
+   * How long a prefetched fragment stays usable, in milliseconds. An older
+   * one is dropped, and the click fetches the page again.
+   */
+  prefetchTtl: number;
   /** Fetch implementation, swappable for tests. */
   fetch: typeof fetch;
 }

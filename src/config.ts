@@ -14,6 +14,7 @@ export const config: Config = {
   headOrigins: [],
   styleTimeout: 3_000,
   prefetchLimit: 32,
+  prefetchTtl: 30_000,
   fetch: (...args) => globalThis.fetch(...args),
 };
 

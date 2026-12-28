@@ -8,8 +8,13 @@ import { config, fragmentUrl, requestHeaders } from "./config.ts";
  * than the text, so hovering twice before the first response lands does not
  * fetch twice.
  */
-const cache = new Map<string, Promise<string | null>>();
+const cache = new Map<string, { body: Promise<string | null>; at: number }>();
 
+/**
+ * Forgets every prefetched fragment. Public as `dpswap.prefetch.clear()`: a
+ * script that knows the server's data changed (a write it just made) calls
+ * it, so the next click fetches the page again.
+ */
 export function clear(): void {
   cache.clear();
 }
@@ -26,19 +31,31 @@ export function size(): number {
  */
 export function prefetch(url: string, base?: string, depth = 1): void {
   const target = fragmentUrl(url, base, depth);
-  if (cache.has(target)) return;
+  if (fresh(target)) return;
 
+  cache.delete(target);
   evictOldest();
-  cache.set(target, load(target, depth));
+  cache.set(target, { body: load(target, depth), at: Date.now() });
 }
 
 /**
  * The prefetched body for a fragment URL, or null if there is none and none
  * is coming. A failed prefetch resolves to null and is forgotten, so the real
- * request can report the failure itself.
+ * request can report the failure itself. An entry older than
+ * `config.prefetchTtl` is dropped and not used: a page hovered minutes ago
+ * may have changed since.
  */
 export function take(target: string): Promise<string | null> | null {
-  return cache.get(target) ?? null;
+  return fresh(target) ? cache.get(target)!.body : null;
+}
+
+/** Whether `target` has an entry young enough to use; drops an old one. */
+function fresh(target: string): boolean {
+  const entry = cache.get(target);
+  if (!entry) return false;
+  if (Date.now() - entry.at < config.prefetchTtl) return true;
+  cache.delete(target);
+  return false;
 }
 
 async function load(target: string, depth: number): Promise<string | null> {

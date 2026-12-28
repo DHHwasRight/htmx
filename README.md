@@ -354,6 +354,12 @@ which is long enough for a static file to arrive, so the click has nothing left
 to wait for. The cache is bounded (`prefetchLimit`, 32 by default) and a failed
 prefetch is forgotten so the real request reports the failure itself.
 
+An entry also has an age limit (`prefetchTtl`, 30 s by default): a page
+hovered longer ago than that may have changed, so the click fetches it
+again, and a new hover replaces it. A script that knows the data changed,
+after a write of its own, calls `dpswap.prefetch.clear()` to forget every
+entry at once.
+
 ### Swap styles
 
 `innerHTML` (default), `outerHTML`, `beforebegin`, `afterbegin`, `beforeend`,
@@ -448,6 +454,7 @@ dpswap.configure({
   headOrigins: [],                     // more origins a merged file may come from
   styleTimeout: 3000,                  // longest wait for a navigation's new sheets
   prefetchLimit: 32,
+  prefetchTtl: 30000,                  // a prefetched fragment older than this is fetched again
   fetch: globalThis.fetch,             // swappable, which is how the tests run
 });
 ```
