@@ -9,8 +9,8 @@
 > products where mission criticality is not needed.
 
 The repository is `htmx`. The library is dp-swap. Its attributes start with
-`dp-`. The bundle is `dpswap.min.js` (12.1 kB minified); with islands it is
-`dpswap.full.min.js` (13.7 kB). It has no runtime dependencies.
+`dp-`. The bundle is `dpswap.min.js` (17.5 kB minified); with islands it is
+`dpswap.full.min.js` (19.0 kB). It has no runtime dependencies.
 
 ## Quick start
 
