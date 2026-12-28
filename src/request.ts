@@ -35,16 +35,25 @@ export async function perform(spec: RequestSpec): Promise<void> {
   const indicator = spec.indicator;
   indicator?.classList.add(config.requestClass);
 
+  // The last request to a target wins: an older one still on its way is
+  // aborted, so a slow answer cannot land on top of a newer one.
+  const controller = new AbortController();
+  CURRENT.get(spec.target)?.abort(SUPERSEDED);
+  CURRENT.set(spec.target, controller);
+  const live = () => CURRENT.get(spec.target) === controller;
+
   try {
     // A hover long enough to have started a prefetch turns the click into a
     // swap with nothing to wait for.
     const prefetched = await take(url)?.catch(() => null);
+    if (!live()) return;
     if (prefetched !== null && prefetched !== undefined) {
-      await apply(spec, prefetched, absolute(spec, url), depth);
+      await apply(spec, prefetched, absolute(spec, url), depth, live);
       return;
     }
 
-    const response = await fetchWithTimeout(url, spec.fragment, depth);
+    const response = await fetchWithTimeout(url, spec.fragment, depth, controller);
+    if (!live()) return;
 
     if (!response.ok) {
       dispatch(spec.source, "dp:responseError", { spec, response });
@@ -52,15 +61,27 @@ export async function perform(spec: RequestSpec): Promise<void> {
       return;
     }
 
-    await apply(spec, await response.text(), response.url || absolute(spec, url), depth);
+    const html = await response.text();
+    if (!live()) return;
+    await apply(spec, html, response.url || absolute(spec, url), depth, live);
   } catch (error) {
+    // A superseded request was answered by the newer one: not an error,
+    // and no reason to leave the page.
+    if (!live()) return;
     dispatch(spec.source, "dp:sendError", { spec, error });
     if (spec.boosted) navigate(spec.source, spec.url);
   } finally {
+    if (live()) CURRENT.delete(spec.target);
     indicator?.classList.remove(config.requestClass);
     dispatch(spec.source, "dp:afterRequest", { spec });
   }
 }
+
+/** The request in flight for each target. */
+const CURRENT = new WeakMap<Element, AbortController>();
+
+/** The reason a request is aborted when a newer one takes its target. */
+const SUPERSEDED = new Error("dp-swap: a newer request took this target");
 
 /**
  * Swaps `html`, the response from `responseUrl`, into the page.
@@ -71,7 +92,13 @@ export async function perform(spec: RequestSpec): Promise<void> {
  * run. A request that is not a navigation, and a fragment, leave the head
  * alone.
  */
-async function apply(spec: RequestSpec, html: string, responseUrl: string, depth = 1): Promise<void> {
+async function apply(
+  spec: RequestSpec,
+  html: string,
+  responseUrl: string,
+  depth = 1,
+  live: () => boolean = () => true,
+): Promise<void> {
   const doc = spec.target.ownerDocument;
 
   const whole = wholeDocument(doc, html);
@@ -112,6 +139,8 @@ async function apply(spec: RequestSpec, html: string, responseUrl: string, depth
   const root = swapRoot({ ...spec, target });
 
   if (head) await mergeStyles(doc, head, base);
+  // The stylesheets took time, and a newer request may have started.
+  if (!live()) return;
   swapInto(target, content, spec.swap);
   dispatch(root, "dp:afterSwap", { spec });
 
@@ -187,9 +216,13 @@ function resolve(spec: RequestSpec, depth: number): string {
   return parsed.pathname + parsed.search + parsed.hash;
 }
 
-async function fetchWithTimeout(url: string, fragment: boolean, depth: number): Promise<Response> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), config.timeout);
+async function fetchWithTimeout(
+  url: string,
+  fragment: boolean,
+  depth: number,
+  controller: AbortController,
+): Promise<Response> {
+  const timer = setTimeout(() => controller.abort(new Error("dp-swap: timed out")), config.timeout);
 
   try {
     return await config.fetch(url, {

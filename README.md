@@ -128,6 +128,15 @@ page, never for a failed or cancelled one. Back replays it into the same
 target, by its id; a target without an id is replayed as a boosted
 navigation.
 
+### The last request wins
+
+A new request to a target aborts the one still on its way to the same
+target. A filter typed fast, or two clicks in a row, end with the answer
+to the last one; a slow older answer never lands on top. The aborted
+request swaps nothing, fires no error and never falls back to a full
+load; it still fires `dp:afterRequest`. A timeout is still
+`dp:sendError`.
+
 ### Addressing a fragment by header instead of by URL
 
 The default gives every route a second URL. A server that can route on a
