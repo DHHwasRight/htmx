@@ -89,3 +89,43 @@ test("out of band content with no destination is dropped rather than injected", 
 
   assert.equal(d.querySelector("#t")!.innerHTML, "<p>body</p>");
 });
+
+test("each out of band swap is announced on its destination, with the element and the raw value", () => {
+  const d = doc(`<span id="count">1</span><div id="t"></div>`);
+  const seen: Array<{ target: string; tag: string; marked: boolean; how: string }> = [];
+  d.addEventListener("dp:oobSwap", (event) => {
+    const { element, how } = (event as CustomEvent).detail;
+    seen.push({
+      target: (event.target as Element).id,
+      tag: element.tagName.toLowerCase(),
+      marked: element.hasAttribute("dp-swap-oob"),
+      how,
+    });
+  });
+
+  applyOutOfBand(d, parseFragment(d, `<span id="count" dp-swap-oob="morph">2</span>`));
+
+  assert.deepEqual(seen, [{ target: "count", tag: "span", marked: false, how: "morph" }]);
+  // Nobody took it over, so the unknown word swaps as `outerHTML`.
+  assert.equal(d.querySelector("#count")!.textContent, "2");
+});
+
+test("a cancelled out of band swap is left to the listener", () => {
+  const d = doc(`<span id="count">1</span><nav id="side">old</nav>`);
+  d.addEventListener("dp:oobSwap", (event) => {
+    const { element, how } = (event as CustomEvent).detail;
+    if (how !== "morph") return;
+    event.preventDefault();
+    (event.target as Element).textContent = `merged ${element.textContent}`;
+  });
+  const fragment = parseFragment(
+    d,
+    `<span id="count" dp-swap-oob="morph">2</span><nav id="side" dp-swap-oob="innerHTML">new</nav>`,
+  );
+
+  applyOutOfBand(d, fragment);
+
+  assert.equal(d.querySelector("#count")!.textContent, "merged 2");
+  assert.equal(d.querySelector("#side")!.innerHTML, "new");
+  assert.equal(fragment.childNodes.length, 0);
+});

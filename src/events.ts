@@ -2,6 +2,7 @@
 export type DpEventName =
   | "dp:beforeRequest"
   | "dp:beforeSwap"
+  | "dp:oobSwap"
   | "dp:afterSwap"
   | "dp:afterSettle"
   | "dp:afterRequest"

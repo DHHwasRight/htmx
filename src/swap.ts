@@ -1,5 +1,6 @@
 import { config, withoutBase } from "./config.ts";
 import { attr } from "./attrs.ts";
+import { dispatch } from "./events.ts";
 import { wholeDocument } from "./head.ts";
 import type { SwapSpec, SwapStyle } from "./types.ts";
 import { SWAP_STYLES } from "./types.ts";
@@ -46,6 +47,12 @@ export function selectFrom(
  * removes them from the incoming fragment. The attribute value is a swap
  * style, optionally followed by a selector; with no selector the element's own
  * id names its destination.
+ *
+ * Before each swap, a cancelable `dp:oobSwap` goes to the live destination,
+ * with `{ element, how }`: the incoming element (detached, its `dp-swap-oob`
+ * removed) and the attribute's raw value. A listener that cancels it has
+ * done the swap its own way, and this one is skipped. That is how a script
+ * beside dp-swap adds a style of its own, such as a merge that keeps focus.
  */
 export function applyOutOfBand(doc: Document, fragment: DocumentFragment): void {
   const marked = Array.from(fragment.querySelectorAll("[dp-swap-oob]"));
@@ -61,6 +68,7 @@ export function applyOutOfBand(doc: Document, fragment: DocumentFragment): void 
     if (!selector) continue;
     const destination = doc.querySelector(selector);
     if (!destination) continue;
+    if (!dispatch(destination, "dp:oobSwap", { element: el, how: value })) continue;
 
     // `outerHTML` replaces the destination with the marked element itself;
     // every other style positions its children, so the wrapper is a carrier

@@ -353,14 +353,21 @@ prefetch is forgotten so the real request reports the failure itself.
 ### Events
 
 `dp:beforeRequest`, `dp:beforeSwap`, `dp:afterSwap`, `dp:afterSettle`,
-`dp:afterRequest`, `dp:headLoaded`, `dp:headError`, `dp:responseError`,
-`dp:sendError`, `dp:island`, `dp:islandError`.
+`dp:afterRequest`, `dp:oobSwap`, `dp:headLoaded`, `dp:headError`,
+`dp:responseError`, `dp:sendError`, `dp:island`, `dp:islandError`.
 
 Request events fire on the element that triggered the request; swap events fire
 on the element that received the content, so a listener can bind what just
 arrived. Cancelling `dp:beforeRequest` or `dp:beforeSwap` stops there.
 `dp:headLoaded` and `dp:headError` fire on `document`; see "The response's
 `<head>`".
+
+`dp:oobSwap` fires on the live destination of each `dp-swap-oob` element,
+before its swap, with `{ element, how }`: the incoming element (detached,
+its `dp-swap-oob` removed) and the attribute's raw value. Cancel it to do
+that swap yourself; dp-swap then skips it. A script beside dp-swap adds a
+style this way, for example a merge for `dp-swap-oob="morph"`. Without
+such a script, an unknown style swaps as `outerHTML`.
 
 ## Islands
 
