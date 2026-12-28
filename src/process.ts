@@ -37,15 +37,29 @@ function bindRequest(el: Element): void {
   BOUND.add(el);
 
   const trigger = parseTrigger(attr(el, "trigger"), el);
-  const listener = throttled(trigger.throttle, (event: Event) => {
-    if (isNavigational(el)) event.preventDefault();
+  const fire = (event: Event) => {
     if (trigger.changed && !valueChanged(el)) return;
 
     const spec = specFor(el, event);
-    if (!spec) return;
+    if (spec) void perform(spec);
+  };
 
-    if (trigger.delay > 0) setTimeout(() => void perform(spec), trigger.delay);
-    else void perform(spec);
+  // `delay:` is a debounce, as in htmx: a new event restarts the wait, and
+  // only the last one fires. The request, and `changed`, are read when the
+  // wait ends, so a form sends the fields it holds then, once.
+  let pending: ReturnType<typeof setTimeout> | undefined;
+  const listener = throttled(trigger.throttle, (event: Event) => {
+    if (isNavigational(el)) event.preventDefault();
+
+    if (trigger.delay <= 0) {
+      fire(event);
+      return;
+    }
+    clearTimeout(pending);
+    pending = setTimeout(() => {
+      pending = undefined;
+      fire(event);
+    }, trigger.delay);
   });
 
   if (trigger.event === "load") {

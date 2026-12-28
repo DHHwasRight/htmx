@@ -10,7 +10,7 @@
 
 The repository is `htmx`. The library is dp-swap. Its attributes start with
 `dp-`. The bundle is `dpswap.min.js` (17.5 kB minified); with islands it is
-`dpswap.full.min.js` (19.0 kB). It has no runtime dependencies.
+`dpswap.full.min.js` (19.1 kB). It has no runtime dependencies.
 
 ## Quick start
 
@@ -87,7 +87,7 @@ For a request that is not a navigation:
 | `dp-swap` | How it goes there, plus `scroll:top`, `scroll:bottom`, `swap:<time>`. |
 | `dp-select` | Take only the matching subtree out of the response. |
 | `dp-swap-oob` | On a response element: swap it somewhere else. `<style>` or `<style>:<selector>`. |
-| `dp-trigger` | Which event fires the request, plus `once`, `changed`, `delay:<time>`, `throttle:<time>`, `from:<sel>`. Also `load` and `revealed`. |
+| `dp-trigger` | Which event fires the request, plus `once`, `changed`, `delay:<time>` (a debounce: a new event restarts the wait), `throttle:<time>`, `from:<sel>`. Also `load` and `revealed`. |
 | `dp-push-url` | Push a URL into history: `true` for the requested URL (a form's, with its fields), or a URL. A declared request pushes after its swap. |
 | `dp-indicator` | Element to mark with `dp-request` while in flight. |
 | `dp-prefetch` | Fetch a link's fragment on pointer intent, before the click. `dp-prefetch="false"` opts a link back out. |
@@ -122,6 +122,12 @@ no file, and the button that submitted it. The fields replace the query of
 the URL; the hash stays. So the request, and the URL `dp-push-url="true"`
 pushes, are the URL the form loads with no script. With `changed`, a form
 fires when what it would send changed.
+
+`delay:` is a debounce, as in htmx: each event restarts the wait, and only
+the last one fires. The form above asks once, 250 ms after the user stops
+typing, with the fields it holds then, and pushes one URL, not one per
+key. `changed` is read when the wait ends, so fields that came back to
+what the form last sent ask nothing.
 
 A declared request with `dp-push-url` pushes once its content is on the
 page, never for a failed or cancelled one. Back replays it into the same

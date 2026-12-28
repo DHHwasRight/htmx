@@ -80,6 +80,64 @@ test("a form with `input changed` asks again each time what it would send change
   assert.deepEqual(requested, ["/s?q=a", "/s?q=ab"]);
 });
 
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+test("delay: is a debounce: three quick input events make one request, with the last fields", async () => {
+  const { doc, requested } = harness(
+    `<form id="f" dp-get="/s" dp-trigger="input changed delay:30ms" dp-target="#r"><input id="q" name="q" value=""></form><div id="r"></div>`,
+    { "/s?q=abc": "abc" },
+  );
+  process(doc);
+  const q = doc.querySelector("#q")! as HTMLInputElement;
+
+  for (const value of ["a", "ab", "abc"]) {
+    q.value = value;
+    input(q);
+    await wait(5);
+  }
+  assert.deepEqual(requested, [], "nothing goes while the user types");
+  await wait(60);
+
+  assert.deepEqual(requested, ["/s?q=abc"]);
+  assert.equal(doc.querySelector("#r")!.innerHTML, "abc");
+});
+
+test("a debounced form whose fields came back to what it last sent asks nothing", async () => {
+  const { doc, requested } = harness(
+    `<form id="f" dp-get="/s" dp-trigger="input changed delay:20ms" dp-target="#r"><input id="q" name="q" value="a"></form><div id="r"></div>`,
+    { "/s?q=a": "a", "/s?q=ab": "ab" },
+  );
+  process(doc);
+  const q = doc.querySelector("#q")! as HTMLInputElement;
+
+  input(q);
+  await wait(40);
+  q.value = "ab";
+  input(q);
+  await wait(5);
+  q.value = "a";
+  input(q);
+  await wait(40);
+
+  assert.deepEqual(requested, ["/s?q=a"]);
+});
+
+test("each element waits on its own: a debounce on one does not drop another's request", async () => {
+  const { doc, requested } = harness(
+    `<input id="one" name="one" dp-get="/one" dp-trigger="input delay:20ms" dp-target="#r">
+     <input id="two" name="two" dp-get="/two" dp-trigger="input delay:20ms" dp-target="#s">
+     <div id="r"></div><div id="s"></div>`,
+    { "/one": "1", "/two": "2" },
+  );
+  process(doc);
+
+  input(doc.querySelector("#one")!);
+  input(doc.querySelector("#two")!);
+  await wait(40);
+
+  assert.deepEqual(requested.sort(), ["/one", "/two"]);
+});
+
 test("dp-push-url on a form pushes the URL it built, after the swap", async () => {
   const h = harness(
     `<form id="f" dp-get="/s" dp-target="#r" dp-select="#list" dp-push-url="true"><input name="q" value="x"></form><div id="r"></div>`,
