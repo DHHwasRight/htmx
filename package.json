@@ -1,6 +1,6 @@
 {
   "name": "@brocanth/dpswap",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Static-first partial page swaps. An htmx rewrite reduced to what a prerendered site needs.",
   "type": "module",
   "main": "dist/dpswap.js",
